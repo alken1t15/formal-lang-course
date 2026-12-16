@@ -124,6 +124,27 @@ def test_tensor_uses_sparse_boolean_kronecker_products(monkeypatch):
     assert calls
 
 
+def test_tensor_bfs_uses_separate_sources_and_preserves_empty_paths(monkeypatch):
+    from project.task3 import AdjacencyMatrixFA
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Tensor CFPQ must explore from box entries with MS-BFS")
+
+    monkeypatch.setattr(AdjacencyMatrixFA, "transitive_closure", forbidden)
+    graph = MultiDiGraph()
+    graph.add_edge(10, 20, label="a")
+    graph.add_edge(20, 30, label="b")
+    graph.add_node(40)
+    rsm = ebnf_to_rsm("S -> A b | $\nA -> a")
+    assert tensor_based_cfpq(rsm, graph) == {
+        (10, 10),
+        (20, 20),
+        (30, 30),
+        (40, 40),
+        (10, 30),
+    }
+
+
 @pytest.mark.parametrize("seed", range(10))
 def test_tensor_matches_original_grammar_and_previous_algorithms(seed):
     random = Random(seed)

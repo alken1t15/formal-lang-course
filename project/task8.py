@@ -80,6 +80,18 @@ def ebnf_to_rsm(ebnf: str) -> RecursiveAutomaton:
     return RecursiveAutomaton.from_text(ebnf, start_symbol=Symbol(start))
 
 
+def _multiple_source_bfs(adjacency: csr_matrix, initial: csr_matrix) -> csr_matrix:
+    """Return one row of reachable states for each source."""
+    frontier = visited = initial
+    while frontier.nnz:
+        reached = frontier @ adjacency
+        # The overlap is a subset of reached, so this masks visited entries
+        # without constructing a dense complement.
+        frontier = reached != reached.multiply(visited)
+        visited = visited + frontier
+    return visited
+
+
 def tensor_based_cfpq(
     rsm: RecursiveAutomaton,
     graph: DiGraph,
@@ -121,6 +133,25 @@ def tensor_based_cfpq(
             for state in box.dfa.final_states
         ]
 
+    # Each entry q contributes one source row per graph vertex v.
+    # In the product the index of (q, v) is q * size + v.
+    source_blocks = {}
+    source_columns = []
+    for label, box_entries in entries.items():
+        source_blocks[label] = []
+        for entry in box_entries:
+            row_start = len(source_columns)
+            source_blocks[label].append(slice(row_start, row_start + size))
+            source_columns.extend(range(entry * size, (entry + 1) * size))
+
+    source_count = len(source_columns)
+    product_size = len(rsm_fa.states) * size
+    initial = csr_matrix(
+        ([True] * source_count, (list(range(source_count)), source_columns)),
+        shape=(source_count, product_size),
+        dtype=bool,
+    )
+
     # A graph edge bearing a box's name is not a completed call. Call relations
     # start empty and are inferred only from paths accepted by the relevant box.
     for label in rsm.boxes:
@@ -130,19 +161,18 @@ def tensor_based_cfpq(
     while changed:
         changed = False
         product = intersect_automata(rsm_fa, graph_fa)
-        closure = product.transitive_closure()
+        adjacency = csr_matrix((product_size, product_size), dtype=bool)
+        for matrix in product.matrices.values():
+            adjacency = adjacency + matrix
+        visited = _multiple_source_bfs(adjacency, initial)
         for label in rsm.boxes:
             relation = graph_fa.matrices[label]
-            for start in entries[label]:
+            # Read exits of this box only. Initial rows already include
+            # zero-length paths when a box entry is also an exit.
+            for sources in source_blocks[label]:
                 for final in exits[label]:
-                    # kron(RSM, graph) numbers (q, v) as q * size + v.
-                    # The identity in closure also discovers nullable boxes.
                     relation = (
-                        relation
-                        + closure[
-                            start * size : (start + 1) * size,
-                            final * size : (final + 1) * size,
-                        ]
+                        relation + visited[sources, final * size : (final + 1) * size]
                     )
             if relation.nnz != graph_fa.matrices[label].nnz:
                 graph_fa.matrices[label] = relation
