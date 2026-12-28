@@ -16,13 +16,16 @@ from project.generated.GraphQueryParser import GraphQueryParser
 
 class _SyntaxErrors(ErrorListener):
     def __init__(self):
-        self.found = False
+        self.message = None
 
     def syntaxError(self, recognizer, offendingSymbol, line, column, msg, e):
-        self.found = True
+        if self.message is None:
+            self.message = f"Line {line}, column {column + 1}: {msg}"
 
 
-def program_to_tree(program: str) -> tuple[ParserRuleContext, bool]:
+def program_to_tree(
+    program: str, *, allow_exact_repeat: bool = False
+) -> tuple[ParserRuleContext, bool]:
     """Parse the entire input; report lexer errors as well as parser errors.
 
     Invalid input still returns ANTLR's recovered tree with a False flag.
@@ -33,10 +36,12 @@ def program_to_tree(program: str) -> tuple[ParserRuleContext, bool]:
     lexer.removeErrorListeners()
     lexer.addErrorListener(errors)
     parser = GraphQueryParser(CommonTokenStream(lexer))
+    parser.allow_exact_repeat = allow_exact_repeat
     parser.removeErrorListeners()
     parser.addErrorListener(errors)
     tree = parser.prog()
-    return tree, not errors.found
+    tree.syntax_error = errors.message
+    return tree, errors.message is None
 
 
 class _NodeCounter(GraphQueryListener):

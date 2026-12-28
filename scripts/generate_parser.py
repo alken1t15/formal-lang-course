@@ -24,6 +24,7 @@ def main():
             str(jar),
             "-Dlanguage=Python3",
             "-listener",
+            "-visitor",
             "-Xexact-output-dir",
             "-o",
             str(ROOT / "project" / "generated"),

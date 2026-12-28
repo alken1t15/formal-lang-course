@@ -22,7 +22,7 @@ regexp
     | regexp '&' regexp
     | regexp '|' regexp
     ;
-repeat_range: '[' NUM '..' NUM? ']';
+repeat_range: '[' NUM ('..' NUM? | {getattr(self, "allow_exact_repeat", False)}?) ']';
 select: v_filter? v_filter? 'return' VAR (',' VAR)?
         'where' VAR 'reachable' 'from' VAR 'in' VAR 'by' expr;
 v_filter: 'for' VAR 'in' expr;
