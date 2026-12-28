@@ -148,3 +148,7 @@ _minted-presentation/
 
 # MacOS
 .DS_Store
+
+# ANTLR tool cache and generated parser sources
+.antlr-cache/
+/project/generated/
